@@ -1,0 +1,38 @@
+services:
+  openchamber:
+    build:
+      context: /mnt/1TB/AI/opencode/openchamber-source
+      dockerfile: ../Dockerfile
+    container_name: openchamber
+    ports:
+      - "127.0.0.1:3000:3000"
+    # Use the host docker group (983) so the container user can access the socket.
+    # Change this to match your host's docker group if it differs.
+    group_add:
+      - "983"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # OpenChamber persistent data
+      - ./data/openchamber:/home/sheigl/.config/openchamber
+      - ./data/opencode/share:/home/sheigl/.local/share/opencode
+      - ./data/opencode/state:/home/sheigl/.local/state/opencode
+      - ./data/opencode/config:/home/sheigl/.config/opencode
+      - ./data/ssh:/home/sheigl/.ssh
+
+      # Your local code directory
+      - /home/sheigl/code:/home/sheigl/code
+
+      # Host docker access (no DinD needed thanks to sysbox)
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /usr/bin/docker:/usr/bin/docker:ro
+
+    environment:
+      # Bind to all interfaces so it is reachable from the host
+      OPENCHAMBER_HOST: 0.0.0.0
+      # Uncomment and set a password to protect the web UI
+      # UI_PASSWORD: your_secure_password_here
+      # OPENCODE_HOST: http://host.docker.internal:4096
+      # OPENCODE_SKIP_START: "true"
+
+    restart: unless-stopped

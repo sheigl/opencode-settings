@@ -1,0 +1,19 @@
+# ignore
+*
+
+# allow
+!*/
+!data/opencode/
+!data/opencode/config/
+!data/opencode/config/agents/
+!data/opencode/config/agents/*.md
+
+!data/opencode/config/commands/
+!data/opencode/config/commands/*.md
+
+!data/opencode/config/skills/
+!data/opencode/config/skills/*.md
+
+!.gitignore
+!docker-compose.yml
+!Dockerfile

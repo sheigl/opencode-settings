@@ -1,0 +1,70 @@
+# syntax=docker/dockerfile:1
+FROM oven/bun:1 AS base
+WORKDIR /app
+
+FROM base AS deps
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY packages/ui/package.json ./packages/ui/
+COPY packages/web/package.json ./packages/web/
+COPY packages/electron/package.json ./packages/desktop/
+COPY packages/vscode/package.json ./packages/vscode/
+RUN bun install --ignore-scripts
+
+FROM deps AS builder
+WORKDIR /app
+COPY . .
+RUN bun run build:web
+
+FROM oven/bun:1 AS runtime
+WORKDIR /home/sheigl
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+  bash \
+  ca-certificates \
+  git \
+  less \
+  nodejs \
+  npm \
+  openssh-client \
+  python3 \
+  curl \
+  && rm -rf /var/lib/apt/lists/*
+
+RUN npm install -g @playwright/cli@latest && npx playwright install-deps && npx playwright install
+
+# Replace the base image's 'bun' user (UID 1000) with 'sheigl'
+# so mounted volumes with 1000:1000 ownership work correctly.
+RUN userdel bun \
+  && groupadd -g 1000 sheigl \
+  && useradd -u 1000 -g 1000 -m -s /bin/bash sheigl \
+  && chown -R sheigl:sheigl /home/sheigl
+
+# Switch to sheigl user
+USER sheigl
+
+ENV NPM_CONFIG_PREFIX=/home/sheigl/.npm-global
+ENV PATH=${NPM_CONFIG_PREFIX}/bin:${PATH}
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+RUN npm config set prefix /home/sheigl/.npm-global && mkdir -p /home/sheigl/.npm-global && \
+  mkdir -p /home/sheigl/.local /home/sheigl/.config /home/sheigl/.ssh && \
+  npm install -g opencode-ai
+
+# cloudflared 2026.3.0 - update digest explicitly when upgrading
+COPY --from=cloudflare/cloudflared@sha256:6b599ca3e974349ead3286d178da61d291961182ec3fe9c505e1dd02c8ac31b0 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+
+ENV NODE_ENV=production
+
+COPY scripts/docker-entrypoint.sh /home/sheigl/openchamber-entrypoint.sh
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/packages/web/node_modules ./packages/web/node_modules
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/packages/web/package.json ./packages/web/package.json
+COPY --from=builder /app/packages/web/bin ./packages/web/bin
+COPY --from=builder /app/packages/web/server ./packages/web/server
+COPY --from=builder /app/packages/web/dist ./packages/web/dist
+
+EXPOSE 3000
+
+ENTRYPOINT ["sh", "/home/sheigl/openchamber-entrypoint.sh"]
